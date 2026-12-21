@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <title>3D 舉手模擬器</title>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: sans-serif; background: #1e1e2e; color: #fff; }
+    #ui {
+      position: absolute; top: 16px; left: 16px;
+      background: rgba(30, 30, 46, 0.85); padding: 16px; border-radius: 10px;
+      width: 240px; box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+    label { display: flex; justify-content: space-between; font-size: 14px; margin-top: 10px; }
+    input[type="range"] { width: 100%; margin-top: 4px; }
+    button {
+      margin-top: 12px; width: 100%; padding: 8px; border: none;
+      border-radius: 6px; background: #89b4fa; color: #1e1e2e; font-weight: bold; cursor: pointer;
+    }
+    button:hover { background: #b4befe; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <h3 style="margin:0 0 8px 0;">3D 舉手模擬器</h3>
+    <label>右手角度 <span id="rVal">120°</span></label>
+    <input type="range" id="rArm" min="0" max="180" value="120">
+    <label>右手肘彎曲 <span id="rElbowVal">0°</span></label>
+    <input type="range" id="rElbow" min="0" max="135" value="0">
+    <label>左手角度 <span id="lVal">0°</span></label>
+    <input type="range" id="lArm" min="0" max="180" value="0">
+    <button id="reset">重設為 120°</button>
+    <p style="font-size:12px; color:#a6adc8; margin:10px 0 0 0;">滑鼠拖曳旋轉視角，滾輪縮放</p>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1e1e2e);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 2.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.5, 0);
+    controls.update();
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(4, 8, 5);
+    scene.add(dirLight);
+
+    const grid = new THREE.GridHelper(10, 10, 0x45475a, 0x313244);
+    scene.add(grid);
+
+    const matBody = new THREE.MeshStandardMaterial({ color: 0x89b4fa });
+    const matSkin = new THREE.MeshStandardMaterial({ color: 0xf5c2e7 });
+    const matLeg = new THREE.MeshStandardMaterial({ color: 0x585b70 });
+
+    const character = new THREE.Group();
+    scene.add(character);
+
+    // 軀幹與頭部
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 0.45), matBody);
+    torso.position.y = 1.6;
+    character.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 24), matSkin);
+    head.position.y = 2.55;
+    character.add(head);
+
+    // 雙腿
+    const legGeo = new THREE.BoxGeometry(0.32, 1.0, 0.35);
+    const lLeg = new THREE.Mesh(legGeo, matLeg);
+    lLeg.position.set(0.24, 0.5, 0);
+    const rLeg = new THREE.Mesh(legGeo, matLeg);
+    rLeg.position.set(-0.24, 0.5, 0);
+    character.add(lLeg, rLeg);
+
+    // 建立手臂關節（以肩膀為支點）
+    function createArm(side) {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.62, 2.1, 0);
+
+      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.55, 0.24), matBody);
+      upperArm.position.y = -0.275;
+      shoulder.add(upperArm);
+
+      const elbow = new THREE.Group();
+      elbow.position.set(0, -0.55, 0);
+      shoulder.add(elbow);
+
+      const foreArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.5, 0.2), matSkin);
+      foreArm.position.y = -0.25;
+      elbow.add(foreArm);
+
+      character.add(shoulder);
+      return { shoulder, elbow };
+    }
+
+    const rightArm = createArm(-1); // 角色右手（畫面左側）
+    const leftArm = createArm(1);
+
+    // 預設右手舉高至 120 度
+    const rArmInput = document.getElementById('rArm');
+    const rElbowInput = document.getElementById('rElbow');
+    const lArmInput = document.getElementById('lArm');
+
+    function updatePose() {
+      const rDeg = Number(rArmInput.value);
+      const rElb = Number(rElbowInput.value);
+      const lDeg = Number(lArmInput.value);
+
+      rightArm.shoulder.rotation.x = -THREE.MathUtils.degToRad(rDeg);
+      rightArm.elbow.rotation.x = -THREE.MathUtils.degToRad(rElb);
+      leftArm.shoulder.rotation.x = -THREE.MathUtils.degToRad(lDeg);
+
+      document.getElementById('rVal').textContent = `${rDeg}°`;
+      document.getElementById('rElbowVal').textContent = `${rElb}°`;
+      document.getElementById('lVal').textContent = `${lDeg}°`;
+    }
+
+    rArmInput.addEventListener('input', updatePose);
+    rElbowInput.addEventListener('input', updatePose);
+    lArmInput.addEventListener('input', updatePose);
+    document.getElementById('reset').addEventListener('click', () => {
+      rArmInput.value = 120;
+      rElbowInput.value = 0;
+      lArmInput.value = 0;
+      updatePose();
+    });
+
+    updatePose();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
